@@ -31,6 +31,8 @@ conveniences are gone, and every tool in the image is pinned or comes from the p
 * `CHECK_CRON` - optional cron expression for `/bin/check` (`restic check`, UTC).
 * `RESTIC_DATA_SUBSET` - optional `--read-data-subset` value for the check; without it only the
   repository structure is verified.
+* `CHECK_RETRY_DELAY` - seconds `/bin/check` waits before its one retry after a backend outage.
+  Default `300`.
 * `RESTIC_FORGET_ARGS` - optional; when set, `restic forget` runs with these arguments after every
   successful backup.
 * `RESTIC_JOB_ARGS` - optional extra arguments for `restic backup` (e.g. `--exclude`).
@@ -95,6 +97,12 @@ status of `restic backup`, else of `restic forget`, which logs `Forget Successfu
 `Forget Failed with Status <rc>`. `/bin/check` logs `Check Successful` or
 `Check Failed with Status <rc>` and exits with the status of `restic check`. Alerting may match
 these lines, so they are part of the interface.
+
+A check that failed only on the backend -- restic could not open the repository, or every pack
+whose download broke off read back intact on restic's own second attempt -- is not a finding about
+the repository: `/bin/check` logs `Check Transport Error with Status <rc>, retrying in <n> seconds`,
+waits `CHECK_RETRY_DELAY` and runs the check once more, whose result is the run's result. Any
+other output, including output the classification does not know, fails the run at once.
 
 Every backup that wrote a snapshot, including one that could not read some files (exit status 3),
 also logs restic's summary as one logfmt line:

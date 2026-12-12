@@ -1,0 +1,4 @@
+using temporary cache in /tmp/restic-check-cache-2088435005
+create exclusive lock for repository
+rclone: 2026/12/10 12:00:50 CRITICAL: Failed to create file system for "remote:restic-app": read metadata failed: 503 Service Unavailable
+Fatal: unable to open repository at rclone:remote:restic-app: error talking HTTP to rclone: exit status 1
