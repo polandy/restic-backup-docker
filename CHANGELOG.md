@@ -1,5 +1,9 @@
 # Changelog
 
+## v3.4.0
+### Added
+* `/bin/check` retries once after `CHECK_RETRY_DELAY` seconds (default 300) when the check failed only on the backend: the repository could not be opened, or every pack whose download broke off read back intact on restic's second attempt. It logs `Check Transport Error with Status <rc>, retrying in <n> seconds` first; only a failed retry logs `Check Failed with Status <rc>`. Any other check output still fails at once
+
 ## v3.3.0
 ### Changed
 * Base image `restic/restic` 0.18.0 → 0.19.1 (Alpine 3.21 → 3.24, restic built with Go 1.26). Behaviour visible to callers: `/bin/backup` now fails with exit status 3 when a backup source path does not exist (restic used to exit 0), and `restic forget` exits 3 when it could not remove a snapshot

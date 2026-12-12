@@ -1,0 +1,20 @@
+using temporary cache in /tmp/restic-check-cache-28884647
+create exclusive lock for repository
+rclone: 2026/12/12 12:00:23 ERROR : locks/08ba424d75: Post request put error: unchunked simple update failed: 502 Bad Gateway: Registered endpoint failed to handle the request.: 502 Bad Gateway
+Save(<lock/08ba424d75>) returned error, retrying after 1.351693323s: unexpected HTTP response (500): 500 Internal Server Error
+Save(<lock/08ba424d75>) operation successful after 1 retries
+load indexes
+check all packs
+check snapshots, trees and blobs
+rclone: 2026/12/12 12:04:07 ERROR : data/9b/9b4d20f155: Didn't finish writing GET request (wrote 3143682/16243693 bytes): unexpected EOF
+Load(<data/9b4d20f155>, 0, 0) returned error, retrying after 901.132206ms: Copy: unexpected EOF
+Load(<data/9b4d20f155>, 0, 0) operation successful after 1 retries
+[0:54] 100.00%  22 / 22 snapshots
+read 2147483648 bytes (0.3%) of data packs
+Load(<data/54ea29bb0f>, 16952945, 0) failed: <data/54ea29bb0f> does not exist
+Load(<data/04f008aa7f>, 16905221, 0) failed: <data/04f008aa7f> does not exist
+check successful on second attempt, original error download error: <data/04f008aa7f> does not exist
+check successful on second attempt, original error download error: <data/54ea29bb0f> does not exist
+[8:05] 100.00%  120 / 120 packs
+The repository is damaged and must be repaired. Please follow the troubleshooting guide at https://restic.readthedocs.io/en/stable/077_troubleshooting.html .
+Fatal: repository contains errors

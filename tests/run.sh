@@ -7,6 +7,7 @@ set -u -o pipefail
 readonly IMAGE="${1:?usage: tests/run.sh <image>}"
 readonly RUN_ID="restic-test-$$"
 readonly WORK_DIR="$(mktemp -d)"
+readonly FIXTURES="$(cd "$(dirname "$0")" && pwd)/fixtures"
 readonly RESTIC_EXIT_WRONG_PASSWORD=12
 
 failed=()
@@ -109,6 +110,104 @@ test_check_status() {
     capture run -e RESTIC_REPOSITORY=/tmp/repo --entrypoint /bin/check "$IMAGE"
     expect_nonzero_rc || return 1
     expect_out "Check Failed with Status"
+}
+
+# Runs /bin/check against a `restic` stub that logs every call to /t/calls.
+# Attempt N of `restic check` prints fixture $1 (then $2) and exits with $3
+# (then $4); an empty fixture name prints nothing. CHECKS counts the attempts.
+check_stub_run() {
+    local out1=$1 out2=$2 rc1=$3 rc2=$4
+    capture run -v "$FIXTURES:/fixtures:ro" -e RESTIC_REPOSITORY=/tmp/repo -e CHECK_RETRY_DELAY=0 \
+        --entrypoint bash "$IMAGE" -c '
+        mkdir -p /t/bin && : > /t/calls
+        cat > /t/bin/restic <<EOF
+#!/bin/sh
+echo "\$*" >> /t/calls
+[ "\$1" = check ] || exit 0
+n=\$(grep -c ^check /t/calls)
+if [ "\$n" -eq 1 ]; then out="'"$out1"'"; rc='"$rc1"'; else out="'"$out2"'"; rc='"$rc2"'; fi
+[ -n "\$out" ] && cat "/fixtures/\$out"
+exit "\$rc"
+EOF
+        chmod +x /t/bin/restic
+        PATH=/t/bin:$PATH /bin/check; echo "RC=$?"
+        echo "CHECKS=$(grep -c ^check /t/calls)"'
+}
+
+expect_no_out() {
+    if grep -qF -- "$1" <<< "$out"; then
+        echo "  unexpected output: $1"
+        echo "$out" | sed 's/^/  | /'
+        return 1
+    fi
+}
+
+# A repository the backend would not open is retried; the retry's success is
+# the result, so nothing reports a failure.
+test_check_open_failure_retried() {
+    check_stub_run check-open-failed.log "" 1 0
+    expect_out "RC=0" || return 1
+    expect_out "CHECKS=2" || return 1
+    expect_out "Check Transport Error with Status 1" || return 1
+    expect_out "Check Successful" || return 1
+    expect_no_out "Check Failed"
+}
+
+# The 2026-12-12 run: downloads broke off, every pack read back on restic's own
+# second attempt, and restic still called the repository damaged.
+test_check_recovered_reads_retried() {
+    check_stub_run check-reads-recovered.log "" 1 0
+    expect_out "RC=0" || return 1
+    expect_out "CHECKS=2" || return 1
+    expect_out "Check Transport Error with Status 1" || return 1
+    expect_no_out "Check Failed"
+}
+
+# A backend that stays down fails the run after the one retry.
+test_check_transport_twice_fails() {
+    check_stub_run check-open-failed.log check-open-failed.log 1 1
+    expect_out "RC=1" || return 1
+    expect_out "CHECKS=2" || return 1
+    expect_out "Check Transport Error with Status 1" || return 1
+    expect_out "Check Failed with Status 1"
+}
+
+# A pack that did not read back on the second attempt is damage: no retry.
+test_check_unrecovered_read_not_retried() {
+    check_stub_run check-read-not-recovered.log "" 1 0
+    expect_out "RC=1" || return 1
+    expect_out "CHECKS=1" || return 1
+    expect_out "Check Failed with Status 1" || return 1
+    expect_no_out "Check Transport Error"
+}
+
+# Output the classifier has never seen is damage: no retry.
+test_check_unknown_output_not_retried() {
+    check_stub_run "" "" 1 0
+    expect_out "RC=1" || return 1
+    expect_out "CHECKS=1" || return 1
+    expect_out "Check Failed with Status 1" || return 1
+    expect_no_out "Check Transport Error"
+}
+
+# Real damage from real restic: a data pack overwritten on disk. A wrapper
+# logs each `restic check` before running the real binary, so CHECKS=1 proves
+# the check ran once and was not retried.
+test_check_real_damage_not_retried() {
+    capture run -e RESTIC_REPOSITORY=/tmp/repo -e RESTIC_DATA_SUBSET=100% -e CHECK_RETRY_DELAY=0 \
+        --entrypoint bash "$IMAGE" -c '
+        restic init -q && mkdir -p /data && head -c 100000 /dev/urandom > /data/f && /bin/backup > /dev/null
+        pack=$(find /tmp/repo/data -type f | head -1)
+        printf "corrupt" | dd of="$pack" bs=1 seek=100 conv=notrunc 2> /dev/null
+        mkdir -p /t/bin && : > /t/calls
+        printf "#!/bin/sh\necho \"\$*\" >> /t/calls\nexec /usr/bin/restic \"\$@\"\n" > /t/bin/restic
+        chmod +x /t/bin/restic
+        PATH=/t/bin:$PATH /bin/check; echo "RC=$?"
+        echo "CHECKS=$(grep -c ^check /t/calls)"'
+    expect_out "RC=1" || return 1
+    expect_out "CHECKS=1" || return 1
+    expect_out "Check Failed with Status 1" || return 1
+    expect_no_out "Check Transport Error"
 }
 
 test_pre_check_failure() {
